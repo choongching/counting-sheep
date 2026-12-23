@@ -1,0 +1,43 @@
+// Three looks to compare. Palette slots used by the dab shader:
+// 0 wool white, 1 wool white alt, 2 face white sheep, 3 legs/hooves (also eyes on the dark sheep),
+// 4 wool dark, 5 wool dark alt, 6 face dark sheep, 7 eyes white sheep, 8 cheeks,
+// 9 grass shade, 10 grass mid, 11 grass sunlit, 12 flower A, 13 flower B, 14 flower C / pampas,
+// 15 spare, 16 cliff lit, 17 cliff shade
+export const LOOKS = {
+  A: {
+    name: 'Sunlit hills',
+    pal: ['#f6f1e6', '#ebe4d6', '#2a272b', '#2b282c', '#4f4440', '#3d3532', '#ede3d3', '#d8cdbf', '#e9968c',
+      '#6e9f68', '#a8c95c', '#eedc58', '#f2b53a', '#ef9ea3', '#f3dfcc', '#4f7033', '#d9cda4', '#8f94b8'],
+    fog: '#b9c3df',
+    sky: { top: '#93c1ec', bot: '#f6ebc4', cloud: '#fdf7ea', cloudShade: '#d3d6e6', moon: 0, bird: '#fffdf6' },
+    hills: { far: '#9fb0d2', midLit: '#c4d6a0', midShade: '#93a3c8', nearLit: '#a9c77a', nearShade: '#8aa0c0', tree: '#7f93b6', treeLit: '#b8cf8f', haze: 0.35 },
+    shadowTint: '#7f86c8', lightTint: '#fff2c4',
+    dab: { rough: 0.6, dry: 0.15, soft: 0.85, scatter: 0.6, dropout: 0.03, square: 0.0, jitter: 0.02, scale: 1.0, boil: 0, edgeDark: 0.1 },
+    post: { grain: 0.12, grainSize: 1.0, desat: 0.05, lift: '#3a4a70', liftAmt: 0.05, paper: 0.04, flecks: 0.0, vignette: 0.12,
+      glow: 0.45, glowSize: 9, glowThr: 0.7, clump: 0.55, chroma: 0.35, mottle: 0.12, leak: 0.35, leakCol: '#ffd88a', blur: 0.35, emboss: 0.14 },
+  },
+  B: {
+    name: 'Moonlit gouache',
+    pal: ['#efe8da', '#e5ddcd', '#ece1d0', '#2a292b', '#2f2c30', '#262329', '#d9cebd', '#1b191c', '#b5524a',
+      '#2d382b', '#556144', '#8b986a', '#efe8d8', '#a5463b', '#e8e1a0', '#232022', '#8d8db2', '#3e3f5e'],
+    fog: '#6c71a2',
+    sky: { top: '#7f86bb', bot: '#a4a8d2', cloud: '#b8bde0', cloudShade: '#8d93c2', moon: 1, bird: '#efe8c0' },
+    hills: { far: '#5d6398', midLit: '#4a5079', midShade: '#3a3f63', nearLit: '#353a56', nearShade: '#2a2e45', tree: '#23263a', treeLit: '#3d4466', haze: 0.3 },
+    shadowTint: '#7a7eb0', lightTint: '#fff4cc',
+    dab: { rough: 0.8, dry: 0.55, soft: 0.2, scatter: 0.45, dropout: 0.06, square: 0.0, jitter: 0.03, scale: 1.05, boil: 0, edgeDark: 0.9 },
+    post: { grain: 0.07, grainSize: 1.0, desat: 0.04, lift: '#2a2838', liftAmt: 0.04, paper: 0.13, flecks: 0.7, vignette: 0.3,
+      glow: 0.3, glowSize: 8, glowThr: 0.65, clump: 0.3, chroma: 0.1, mottle: 0.08, leak: 0.0, leakCol: '#c9c2ff', blur: 0.1, emboss: 0.2 },
+  },
+  C: {
+    name: 'Loose splats',
+    pal: ['#ebe4d2', '#ddd5c1', '#2a2a25', '#2a2a25', '#3a3a33', '#2f2f29', '#d2c6ae', '#cfc4b0', '#c98a6e',
+      '#3f402d', '#646244', '#9a9068', '#cdb98d', '#a8765a', '#e6dec7', '#2a2b24', '#77735a', '#3a3d35'],
+    fog: '#414b45',
+    sky: { top: '#353d38', bot: '#4d574f', cloud: '#5f685f', cloudShade: '#454e48', moon: 0, bird: '#d8cfaa' },
+    hills: { far: '#47514b', midLit: '#4f5843', midShade: '#3a423b', nearLit: '#555c44', nearShade: '#3a4136', tree: '#2a312b', treeLit: '#4d5741', haze: 0.3 },
+    shadowTint: '#4f5c57', lightTint: '#fff0cf',
+    dab: { rough: 0.3, dry: 0.08, soft: 0.1, scatter: 1.0, dropout: 0.12, square: 0.85, jitter: 0.03, scale: 0.72, boil: 0, edgeDark: 0.2 },
+    post: { grain: 0.06, grainSize: 2.0, desat: 0.08, lift: '#1e2421', liftAmt: 0.05, paper: 0.03, flecks: 0.0, vignette: 0.35,
+      glow: 0.2, glowSize: 6, glowThr: 0.7, clump: 0.2, chroma: 0.1, mottle: 0.1, leak: 0.0, leakCol: '#ffe2a8', blur: 0.0, emboss: 0.1 },
+  },
+};

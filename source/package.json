@@ -1,0 +1,11 @@
+{
+  "name": "counting-sheep",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build && node inline.mjs"
+  },
+  "dependencies": { "three": "0.180.0" },
+  "devDependencies": { "vite": "^6.3.5" }
+}

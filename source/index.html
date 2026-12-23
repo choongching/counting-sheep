@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Counting sheep</title>
+<meta name="description" content="A tiny hand-painted counting sheep game. Fluffy sheep leap a misty gorge between two sunlit cliffs; tap the white ones in mid-air and watch the count grow. Painted with little brush splats." />
+<meta property="og:title" content="Counting sheep" />
+<meta property="og:description" content="A tiny hand-painted counting sheep game. Fluffy sheep leap a misty gorge between two sunlit cliffs; tap the white ones in mid-air and watch the count grow. Painted with little brush splats." />
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: #eee8dc; color: #4a4540; font-family: Georgia, 'Times New Roman', serif; display: grid; place-items: center; min-height: 100%; }
+  body[data-look="B"] { background: #2b2a33; color: #c9c4d6; }
+  body[data-look="C"] { background: #1f2420; color: #b9b8a6; }
+  .layout { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; justify-content: center; padding: 24px 12px; }
+  .wrap { display: grid; gap: 14px; justify-items: center; }
+  #panel { width: 290px; max-height: 560px; overflow-y: auto; font: 13px/1.3 -apple-system, system-ui, sans-serif; padding: 2px 10px 12px 4px; }
+  body.nopanel #panel { display: none; }
+  #panel h3 { font: 600 11px/1 -apple-system, system-ui, sans-serif; letter-spacing: .02em; margin: 16px 0 6px; opacity: .6; }
+  #panel .ph { display: flex; justify-content: space-between; align-items: baseline; position: sticky; top: 0; padding: 6px 0; background: inherit; }
+  #panel .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 6px 0 10px; }
+  #panel .row input { grid-column: 1 / -1; width: 100%; accent-color: currentColor; margin: 2px 0; }
+  #panel output { font-variant-numeric: tabular-nums; opacity: .7; }
+  #panel .pa { display: flex; gap: 8px; margin-top: 16px; }
+  #panel .pa button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; }
+  #panel .note { min-height: 1.2em; opacity: .8; }
+  #panel textarea { width: 100%; font: 11px/1.4 ui-monospace, monospace; background: transparent; color: inherit; border: 1px solid rgba(127,127,127,.4); border-radius: 4px; }
+  body { background: #eee8dc; } #panel { background: #eee8dc; }
+  body[data-look="B"] #panel { background: #2b2a33; } body[data-look="C"] #panel { background: #1f2420; }
+  .frame { position: relative; width: 500px; height: 600px; border-radius: 12px; overflow: hidden; }
+  canvas { display: block; width: 500px; height: 600px; cursor: pointer; touch-action: manipulation; }
+  #tally { position: absolute; left: 18px; top: 10px; font-size: 44px; font-style: italic; color: #fbf6ec; filter: url(#rough); pointer-events: auto; padding: 0 8px 4px 0;
+    text-shadow: 0 1px 0 rgba(40,50,80,.25); transform-origin: 30% 70%; }
+  #tally.pop { animation: pop .38s steps(5); }
+  #fps { display: none; position: absolute; left: 20px; top: 62px; font: 11px/1 ui-monospace, monospace; color: #fbf6ec; text-shadow: 0 1px 2px rgba(30,40,70,.5); pointer-events: none; }
+  @keyframes pop { 0% { transform: scale(1) } 30% { transform: scale(1.22) rotate(-4deg) } 100% { transform: scale(1) } }
+  #hint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 14px; font-style: italic; color: #fbf6ec; filter: url(#rough);
+    pointer-events: none; transition: opacity 1.2s; text-shadow: 0 1px 2px rgba(30,40,70,.35); }
+  body.started #hint { opacity: 0; }
+  /* no grey tap box or text selection on phones */
+  html, body, canvas, .frame { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  canvas:focus, .frame:focus { outline: none; }
+  body.game .bar, body.game #check { display: none; }
+  .bar { display: flex; gap: 18px; font-size: 13px; align-items: center; }
+  .bar button { font: inherit; background: none; border: 0; color: inherit; opacity: .55; cursor: pointer; padding: 2px 0; }
+  .bar button.on { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
+  .bar .sep { opacity: .3; }
+  #check { font-size: 13px; font-style: italic; opacity: 0; transition: opacity .6s; min-height: 1.2em; }
+  #check.show { opacity: .8; }
+  @media (max-width: 520px) { .frame, canvas { width: 92vw; height: calc(92vw * 1.2); } }
+</style>
+</head>
+<body data-look="A">
+<svg width="0" height="0" style="position:absolute">
+  <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" /><feDisplacementMap in="SourceGraphic" scale="2.6" /></filter>
+</svg>
+<div class="layout">
+<div class="wrap">
+  <div class="frame">
+    <canvas id="stage" width="500" height="600"></canvas>
+    <div id="tally">0</div>
+  </div>
+  <div class="bar">
+    <button data-look-btn="A">Sunlit hills</button>
+    <button data-look-btn="B">Moonlit gouache</button>
+    <button data-look-btn="C">Loose splats</button>
+    <span class="sep">·</span>
+    <button id="checkBtn">check</button>
+    <button id="resetBtn">reset</button>
+    <span class="sep">·</span>
+    <button id="togglePanel">controls</button>
+  </div>
+  <div id="check"></div>
+</div>
+<aside id="panel"></aside>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
