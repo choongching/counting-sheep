@@ -6,7 +6,7 @@ export function makeBackdrop(shared) {
   const C = () => ({ value: new THREE.Color() });
   const u = {
     uTime: shared.uTime, uBoilFps: shared.uBoilFps, uFog: shared.uFog,
-    uSkyTop: C(), uSkyBot: C(), uCloud: C(), uCloudShade: C(), uMoon: { value: 0 }, uMist: { value: 0.8 }, uNoiseTex: { value: noiseTexture() }, uWind: { value: 1 }, uFarLift: { value: 0.3 },
+    uSkyTop: C(), uSkyBot: C(), uCloud: C(), uCloudShade: C(), uMoon: { value: 0 }, uSkyGlow: C(), uHorizon: { value: 0 }, uSunAmt: { value: 0 }, uSunPos: { value: new THREE.Vector2(5, 3) }, uSunCol: C(), uMoonPos: { value: new THREE.Vector2(-5.2, 6.0) }, uMoonPhase: { value: 0.35 }, uStars: { value: 0 }, uCloudRim: { value: 0 }, uShoot: { value: new THREE.Vector4(0, 0, 0, -1) }, uMist: { value: 0.8 }, uNoiseTex: { value: noiseTexture() }, uWind: { value: 1 }, uFarLift: { value: 0.3 },
     uFar: C(), uMidLit: C(), uMidShade: C(), uNearLit: C(), uNearShade: C(), uTree: C(), uTreeLit: C(), uHaze: { value: 0.3 },
   };
   const mat = new THREE.ShaderMaterial({
@@ -14,8 +14,9 @@ export function makeBackdrop(shared) {
     vertexShader: `varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vP = w.xy; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
       ${NOISE_PROC}
-      uniform float uTime, uBoilFps, uMoon, uHaze, uMist, uWind, uFarLift;
-      uniform vec3 uSkyTop, uSkyBot, uCloud, uCloudShade, uFar, uMidLit, uMidShade, uNearLit, uNearShade, uTree, uTreeLit, uFog;
+      uniform float uTime, uBoilFps, uMoon, uHaze, uMist, uWind, uFarLift, uHorizon, uSunAmt, uMoonPhase, uStars, uCloudRim;
+      uniform vec2 uSunPos, uMoonPos; uniform vec4 uShoot;
+      uniform vec3 uSkyGlow, uSunCol, uSkyTop, uSkyBot, uCloud, uCloudShade, uFar, uMidLit, uMidShade, uNearLit, uNearShade, uTree, uTreeLit, uFog;
       varying vec2 vP;
       float ridge(float x, float base, float amp, float f, float sd, float v){ return base + amp * (fbm(vec2(x * f + sd, sd)) - 0.3) + v * abs(x); }
       vec3 soft2(vec3 lit, vec3 shade, float x, float y, float top, float sd){
@@ -29,6 +30,59 @@ export function makeBackdrop(shared) {
         float rag = (fbm(vec2(x * 1.6, y * 1.6) + st * 0.05) - 0.5) * 0.3;
         // sky: blue above, warm haze low, a soft warm glow from the left
         vec3 col = mix(uSkyBot, uSkyTop, smoothstep(1.0, 9.5, y + x * 0.1));
+        // the glow that hangs over the horizon around sunset and sunrise, strongest where the sun is
+        float sunSide = exp(-pow(abs(x - uSunPos.x) / 6.5, 1.5));
+        float band = smoothstep(8.8, 2.2, y + (fbm(vec2(x * 0.15, y * 0.4) + 3.0) - 0.5) * 1.2);
+        col = mix(col, uSkyGlow, clamp(uHorizon * band * (0.3 + 0.6 * sunSide), 0.0, 1.0) * 0.85);
+        // stars come out one by one as the sky darkens, each with its own slow twinkle
+        if (uStars > 0.001) {
+          vec2 sg = vec2(x, y) * 1.7; vec2 sc = floor(sg);
+          float h1 = hash12(sc), h2 = hash12(sc + 7.3), h3 = hash12(sc + 19.1);
+          vec2 sp = sc + 0.2 + 0.6 * vec2(h2, h3);
+          float rank = h1; // lower rank = brighter star, appears first
+          float on = smoothstep(rank * 1.05, rank * 1.05 + 0.18, uStars) * step(0.25, h3 + h1 * 0.2);
+          float tw = 0.7 + 0.3 * sin(uTime * (0.6 + 1.6 * h2) + h1 * 40.0);
+          float d = length((sg - sp) * vec2(1.0, 1.15));
+          float r = 0.1 + 0.14 * (1.0 - rank) * (1.0 - rank);
+          float dot_ = smoothstep(r, r * 0.25, d + (fbm(sg * 3.0 + h2 * 9.0) - 0.5) * 0.05);
+          float up = smoothstep(2.6, 6.0, y);
+          vec3 sCol = mix(vec3(1.0, 0.96, 0.84), vec3(0.86, 0.9, 1.0), h2);
+          col = mix(col, sCol, dot_ * on * tw * up);
+          col += sCol * smoothstep(r * 3.0, 0.0, d) * on * tw * up * 0.08 * (1.0 - rank);
+        }
+        // a shooting star now and then on clear nights
+        if (uShoot.w >= 0.0 && uShoot.w <= 1.0) {
+          vec2 a0 = uShoot.xy, dir = normalize(vec2(1.0, -0.42) * vec2(uShoot.z, 1.0));
+          vec2 head = a0 + dir * uShoot.w * 5.0;
+          vec2 q = vec2(x, y) - head;
+          float along = dot(q, dir), across = abs(q.x * dir.y - q.y * dir.x);
+          float tail = smoothstep(-1.6, 0.0, along) * step(along, 0.02);
+          float fade = sin(uShoot.w * 3.14159);
+          col = mix(col, vec3(1.0, 0.97, 0.9), tail * smoothstep(0.035, 0.0, across) * fade * uStars * 0.9 * (1.0 + along / 1.6));
+        }
+        // the sun: a soft painted disc low in the sky, sinking behind the hills
+        if (uSunAmt > 0.001) {
+          vec2 sq = vec2(x, y) - uSunPos;
+          float sd = length(sq) + (fbm(sq * 2.4 + 5.0) - 0.5) * 0.12;
+          col += uSunCol * (exp(-sd * 0.75) * 0.32 + exp(-sd * 2.5) * 0.35) * uSunAmt; // warm haze around it
+          col = mix(col, mix(uSunCol, vec3(1.0, 0.98, 0.9), 0.45), smoothstep(0.8, 0.64, sd) * uSunAmt);
+        }
+        // the moon, in its real phase tonight, with a faint glow and the dark side just showing
+        float moonA = max(uMoon, 0.0);
+        if (moonA > 0.001) {
+          vec2 mq = (vec2(x, y) - uMoonPos) / 0.6;
+          float md = length(mq) + (fbm(mq * 3.0 + 2.0) - 0.5) * 0.06;
+          col += vec3(0.75, 0.8, 1.0) * (exp(-md * 1.1) * 0.12 + exp(-md * 3.0) * 0.12) * moonA; // halo
+          if (md < 1.0) {
+            float yy = clamp(mq.y, -1.0, 1.0), w = sqrt(1.0 - yy * yy);
+            float term = cos(6.28318 * uMoonPhase) * w;
+            float lit = uMoonPhase < 0.5 ? smoothstep(term - 0.06, term + 0.06, mq.x) : smoothstep(-term + 0.06, -term - 0.06, mq.x);
+            float edge = smoothstep(1.0, 0.9, md);
+            float spots = fbm(mq * 2.2 + 11.0);
+            vec3 face = vec3(0.97, 0.95, 0.84) * (0.9 + 0.12 * spots);
+            col = mix(col, mix(col * 1.12 + 0.03, face, lit), edge * moonA);
+          }
+        }
         // clouds: soft, sprayed edges
         // clouds drift on a slow wind and gently change shape as they go
         float wt = uTime * uWind;
@@ -39,11 +93,9 @@ export function makeBackdrop(shared) {
         float cm = smoothstep(0.47, 0.6, cl + (min(y, 10.5) - 5.0) * 0.025); // the extra sky up top keeps the same cloud cover
         float ctop = fbm(vec2(cp.x * 1.5, cp.y * 1.5) + 9.0);
         col = mix(col, mix(uCloudShade, uCloud, smoothstep(0.38, 0.6, ctop + (y - 4.5) * 0.07)), cm * 0.9);
-        if (uMoon > 0.5) {
-          vec2 m = vec2(x + 5.2, y - 6.0);
-          float d0 = length(m) - 0.42, d1 = length(m - vec2(0.17, 0.1)) - 0.38;
-          if (d0 < rag * 0.1 && d1 > rag * 0.1) col = vec3(0.93, 0.9, 0.65);
-        }
+        // cloud edges catch the low sun (or the moon): a warm or silver rim on the side facing the light
+        float rimEdge = cm * (1.0 - cm) * 4.0;
+        col = mix(col, uSkyGlow * 1.08, clamp(rimEdge * uCloudRim * (0.25 + 0.75 * sunSide) * 0.45, 0.0, 1.0));
         // the two big rolling hills behind, drawn in "front plane" units (what you see at the gorge)
         float fx = x / 2.25, fy = 1.0 + (y - 1.0) / 2.25;
         float rg = rag / 2.25;

@@ -7,6 +7,8 @@ import { buildHillDabs, buildForegroundDabs, groundY, edgeX, LAND_X } from './hi
 import { makeBackdrop, makePost } from './surfaces.js';
 import { mulberry32 } from './rng.js';
 import { buildPanel, loadSettings, defaultSettings } from './controls.js';
+import { makeClock, sceneAt, sunAt } from './timeofday.js';
+import { haptic, hapticsLog } from './haptics.js';
 
 const params = new URLSearchParams(location.search);
 const TUNE = params.has('tune'); // ?tune shows the look buttons and the slider panel
@@ -104,6 +106,31 @@ function stepFur(dt) {
   P.needsUpdate = Z.needsUpdate = I.needsUpdate = true;
 }
 
+// fireflies: small warm lights drifting over the grass at night, each blinking on its own slow rhythm
+const FLY_N = 34;
+const flyRng = mulberry32(4242);
+const flies = Array.from({ length: FLY_N }, (_, i) => {
+  const zone = i < 14 ? 0 : i < 28 ? 1 : 2; // left cliff, right cliff, over the gorge
+  const x = zone === 0 ? -6.6 + flyRng() * 4.0 : zone === 1 ? 3.1 + flyRng() * 3.7 : -1.8 + flyRng() * 4.2;
+  const g = zone === 2 ? 0.2 : groundY(x);
+  return { x, y: g + 0.18 + flyRng() * (zone === 2 ? 1.0 : 0.85), z: -0.4 + flyRng() * 2.6, ph: flyRng() * 100, w: 0.35 + flyRng() * 0.5, blink: 2.4 + flyRng() * 3.5, size: 0.06 + flyRng() * 0.04 };
+});
+const flyGeo = buildDabGeometry(flies.map((f, i) => ({ p: [f.x, f.y, f.z], n: [0, 0, 1], t: [1, 0, 0], w: 0, l: 0, part: 0, pal: 15, seed: 300 + i * 3.7, keep: 1, flat: true, lift: 0.05 })));
+const flyMesh = new THREE.Mesh(flyGeo, makeDabMaterial(shared, { softBoost: 0.35 }));
+flyMesh.frustumCulled = false; scene.add(flyMesh);
+let flyAmt = 0;
+function stepFlies(t) {
+  const P = flyGeo.getAttribute('aPos'), Z = flyGeo.getAttribute('aSize');
+  flies.forEach((f, i) => {
+    const a = t * f.w + f.ph;
+    P.setXYZ(i, f.x + Math.sin(a * 0.7) * 0.32 + Math.sin(a * 0.23) * 0.2, f.y + Math.sin(a * 1.1 + 1.3) * 0.12, f.z + Math.cos(a * 0.5) * 0.25);
+    const b = Math.pow(Math.max(0, Math.sin((t + f.ph) * 6.2832 / f.blink)), 5); // mostly dim, a soft glow now and then
+    const s = f.size * flyAmt * (0.3 + 0.7 * b);
+    Z.setXY(i, s, s);
+  });
+  P.needsUpdate = Z.needsUpdate = true;
+}
+
 const post = makePost(rt.texture);
 post.u.uRes.value.set(Math.round(STAGE * dpr), Math.round(STAGE_H * dpr)); post.u.uScale.value = dpr;
 const postScene = new THREE.Scene(); postScene.add(post.mesh);
@@ -146,6 +173,63 @@ function applySettings(v) {
 }
 let panel = null;
 
+// ---- time of day: the real sun at the player's time and place paints the scene ----
+const sky = makeClock(params);
+const PREVIEW = params.has('preview') || window.SHEEP_PREVIEW || TUNE;
+let tod = null, pageCol = '';
+const setC = (c, rgb) => c.setRGB(rgb[0], rgb[1], rgb[2]);
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function applyTimeOfDay() {
+  if (lookKey !== 'A') return; // the other study looks keep their own fixed light
+  const d = sky.now();
+  const T = sceneAt(d, sky.place); tod = T;
+  const U = shared, B = backdrop.u, P = post.u, n = T.n;
+  T.pal.forEach((c, i) => { if (i !== 15) setC(U.uPal.value[i], c); });
+  U.uPal.value[15].setRGB(1.0, 0.95, 0.62); // firefly
+  setC(U.uShadowTint.value, T.shadowTint); setC(U.uLightTint.value, T.lightTint); setC(U.uFog.value, T.fog); setC(U.uWaterDeep.value, T.fog);
+  setC(B.uSkyTop.value, T.sky.top); setC(B.uSkyBot.value, T.sky.bot); setC(B.uCloud.value, T.sky.cloud); setC(B.uCloudShade.value, T.sky.cloudShade); setC(B.uSkyGlow.value, T.sky.glow);
+  setC(B.uFar.value, T.hills.far); setC(B.uMidLit.value, T.hills.midLit); setC(B.uMidShade.value, T.hills.midShade); setC(B.uNearLit.value, T.hills.nearLit);
+  setC(B.uNearShade.value, T.hills.nearShade); setC(B.uTree.value, T.hills.tree); setC(B.uTreeLit.value, T.hills.treeLit); B.uHaze.value = T.hills.haze;
+  setC(P.uLift.value, T.lift); setC(P.uLeakCol.value, T.leakCol);
+  // film and scene numbers: CC's day tuning plus the change for this hour
+  P.uGlow.value = Math.max(0, S.glow + n.glow); P.uGlowThr.value = S.glowThr + n.glowThr; P.uLeak.value = Math.max(0, S.leak + n.leak);
+  P.uVignette.value = Math.max(0, S.vignette + n.vignette); P.uDesat.value = Math.max(0, S.desat + n.desat); P.uGrain.value = Math.max(0, S.grain + n.grain);
+  P.uLiftAmt.value = Math.max(0, LOOKS.A.post.liftAmt + n.liftAmt);
+  U.uShadowAmt.value = Math.max(0, S.shadowAmt + n.shadowAmt); U.uFogAmt.value = Math.max(0, S.fog + n.fog); B.uMist.value = Math.min(1, Math.max(0, (S.mist ?? 0.8) + n.mist));
+  const a = n.lightAng * Math.PI / 180; U.uLightDir.value.set(Math.cos(a) * 0.66, n.lightY, Math.sin(a) * 0.66).normalize();
+  // sky lights
+  B.uHorizon.value = n.horizon; B.uStars.value = Math.min(1, Math.max(0, n.stars)); B.uCloudRim.value = n.cloudRim;
+  const e = T.elev, m = T.morning;
+  B.uSunPos.value.set(5.0 + (-9.6) * m, (3.55 + e * 0.42) * (1 - m) + (4.5 + e * 0.42) * m);
+  B.uSunAmt.value = Math.min(1, Math.max(0, n.sun)) * sstep(-2.6, -0.6, e);
+  const warm = sstep(-1, 12, e); setC(B.uSunCol.value, [1.0, 0.48 + 0.46 * warm, 0.24 + 0.52 * warm]);
+  const nightH = ((T.hours - 18 + 24) % 24); // hours since 6 pm
+  B.uMoonPos.value.set(-5.6 + 0.12 * nightH, 6.1 + Math.sin(Math.min(12, nightH) / 12 * Math.PI) * 0.6);
+  B.uMoon.value = Math.min(1, Math.max(0, n.moon));
+  // never a fully dark moon: at the darkest phase we still paint a slim crescent
+  let ph = T.phase; if (ph < 0.12) ph = 0.12; if (ph > 0.88) ph = 0.88; B.uMoonPhase.value = ph;
+  flyAmt = Math.min(1, Math.max(0, n.flies));
+  // the page around the stage follows the sky too
+  const pc = '#' + T.page.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  if (pc !== pageCol) {
+    pageCol = pc; document.body.style.background = pc; const pn = document.querySelector('#panel'); if (pn) pn.style.background = pc;
+    const lum = 0.299 * T.page[0] + 0.587 * T.page[1] + 0.114 * T.page[2];
+    document.body.style.color = lum < 0.5 ? '#d8d4e6' : '#4a4540';
+  }
+  if (PREVIEW) updatePreview(d, T);
+}
+// ---- shooting stars on dark nights ----
+let shootAt = 18 + Math.random() * 20, shootT = -1, shootP = [0, 0, 1];
+function stepShoot(dt) {
+  const B = backdrop.u;
+  if (shootT >= 0) { shootT += dt / 0.9; if (shootT > 1) shootT = -1; }
+  else if (clock > shootAt) {
+    shootAt = clock + 25 + Math.random() * 40;
+    if (B.uStars.value > 0.75) { shootT = 0; shootP = [-6 + Math.random() * 7, 8.2 + Math.random() * 1.8, Math.random() < 0.7 ? 1 : -1]; if (shootP[2] < 0) shootP[0] += 6; }
+  }
+  B.uShoot.value.set(shootP[0], shootP[1], shootP[2], shootT);
+}
+
 // ---- the line of sheep ----
 const rng = mulberry32(params.has('seed') ? +params.get('seed') : (Date.now() % 100000));
 let clock = 0, whiteCrossed = 0, tally = 0;
@@ -187,9 +271,12 @@ function step(dt) {
   }
   for (; k < MAX_SHEEP; k++) shared.uSheep.value[k].set(0, 0, 0, 0);
   stepFur(dt);
+  stepShoot(dt);
 }
 
 function render() {
+  applyTimeOfDay();
+  stepFlies(clock);
   shared.uTime.value = clock; post.u.uTime.value = clock;
   const t = clock * 0.08;
   camera.position.copy(CAM).add(new THREE.Vector3(Math.sin(t) * 0.12, Math.sin(t * 0.7) * 0.05, 0));
@@ -241,7 +328,10 @@ function press(px, py) {
   // a tap on a sheep in mid-air nudges it; only white sheep add to the count. Taps on the sky or the grass do nothing
   if (px === undefined) return;
   const s = tapSheep(px, py);
-  if (s && !s.dark) bump();
+  if (!s) return;
+  if (s.dark) { haptic('dark'); return; }
+  bump();
+  haptic(tally % 10 === 0 ? 'milestone' : 'count');
 }
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') e.preventDefault();
@@ -262,6 +352,36 @@ panel = buildPanel(document.querySelector('#panel'), () => lookKey, () => S, (v)
 panel.sync();
 document.querySelector('#togglePanel').addEventListener('click', () => document.body.classList.toggle('nopanel'));
 if (!TUNE) document.body.classList.add('nopanel', 'game');
+// ---- preview: scrub through the day, or watch dusk and dawn in fast motion ----
+const todEl = document.querySelector('#tod');
+function crossing(down) { // today's local time (hours) when the sun crosses the horizon
+  const d0 = sky.now(); const t = new Date(d0); t.setHours(0, 0, 0, 0);
+  let prev = null;
+  for (let mins = 0; mins <= 1440; mins += 2) {
+    const e = sunAt(new Date(t.getTime() + mins * 60000), sky.place.lat, sky.place.lon).elev;
+    if (prev !== null && (down ? prev > 0 && e <= 0 : prev < 0 && e >= 0)) return mins / 60;
+    prev = e;
+  }
+  return down ? 19.2 : 7.1;
+}
+const fmtH = (h) => { h = ((h % 24) + 24) % 24; const hh = Math.floor(h), mm = Math.floor((h - hh) * 60); const ap = hh < 12 ? 'am' : 'pm'; return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${ap}`; };
+function updatePreview(d, T) {
+  if (!todEl) return;
+  const range = todEl.querySelector('input'); if (document.activeElement !== range) range.value = Math.round(T.hours * 60);
+  todEl.querySelector('.when').textContent = `${fmtH(T.hours)} · sun ${T.elev >= 0 ? '' : '−'}${Math.abs(T.elev).toFixed(1)}°${sky.speed === 0 ? ' · paused' : sky.speed !== 1 ? ` · ${sky.speed}× speed` : ''}`;
+}
+if (todEl && PREVIEW) {
+  todEl.hidden = false;
+  const range = todEl.querySelector('input');
+  range.addEventListener('input', () => { sky.setSpeed(0); sky.setTimeOfDay(+range.value / 60); });
+  const go = (h, spd) => { sky.setSpeed(spd); sky.setTimeOfDay(h); };
+  todEl.querySelector('[data-t="dusk"]').addEventListener('click', () => go(crossing(true) - 1.1, 150)); // 2 hours of dusk in about 50 s
+  todEl.querySelector('[data-t="dawn"]').addEventListener('click', () => go(crossing(false) - 1.3, 150));
+  todEl.querySelector('[data-t="day"]').addEventListener('click', () => go(sky.now().getHours() + sky.now().getMinutes() / 60, 1440)); // a whole day in a minute
+  todEl.querySelector('[data-t="pause"]').addEventListener('click', () => { const h = tod ? tod.hours : 12; sky.setSpeed(0); sky.setTimeOfDay(h); });
+  todEl.querySelector('[data-t="now"]').addEventListener('click', () => sky.live());
+  todEl.querySelector('.where').textContent = `${sky.place.zone.replace(/_/g, ' ')}`;
+}
 let last = performance.now();
 const manual = params.has('manual');
 // smooth out small timing jitter between frames, so motion advances evenly
@@ -304,6 +424,6 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 // test hook for screenshots
-window.__sheep = { fur: () => fur.slice(0, 3).map((f) => [f.x.toFixed(2), f.y.toFixed(2), f.z.toFixed(2), f.size.toFixed(3), f.age.toFixed(2)]).concat([fur.length]), dbg: () => pool.filter((p) => p.react).map((p) => ({ ph: p.phase, x: p.pos.x.toFixed(2), y: p.pos.y.toFixed(2), tau: p.react.tau.toFixed(2), lag: p.lag.toFixed(2), vis: p.mesh.visible, act: p.active, eye: p.mesh.material.uniforms.uEye.value, puff: p.mesh.material.uniforms.uPuff.value })), tapSheep, leapers: () => pool.filter((p) => p.active && p.phase === 'leap').map((p) => { const sz = S.sheepSize * p.vary; return [...toScreen(p.pos.x, p.pos.y + 0.6 * sz, p.pos.z), p.dark, p.tapped]; }), step: (s) => { for (let i = 0; i < s * 30; i++) step(1 / 30); render(); }, applyLook, render, state: () => ({ clock, whiteCrossed, tally, mode }), press };
+window.__sheep = { fur: () => fur.slice(0, 3).map((f) => [f.x.toFixed(2), f.y.toFixed(2), f.z.toFixed(2), f.size.toFixed(3), f.age.toFixed(2)]).concat([fur.length]), dbg: () => pool.filter((p) => p.react).map((p) => ({ ph: p.phase, x: p.pos.x.toFixed(2), y: p.pos.y.toFixed(2), tau: p.react.tau.toFixed(2), lag: p.lag.toFixed(2), vis: p.mesh.visible, act: p.active, eye: p.mesh.material.uniforms.uEye.value, puff: p.mesh.material.uniforms.uPuff.value })), tapSheep, leapers: () => pool.filter((p) => p.active && p.phase === 'leap').map((p) => { const sz = S.sheepSize * p.vary; return [...toScreen(p.pos.x, p.pos.y + 0.6 * sz, p.pos.z), p.dark, p.tapped]; }), step: (s) => { for (let i = 0; i < s * 30; i++) step(1 / 30); render(); }, applyLook, render, state: () => ({ clock, whiteCrossed, tally, mode }), press, hapticsLog, sky, tod: () => tod && { elev: tod.elev, hours: tod.hours, morning: tod.morning }, setTime: (h) => { sky.setSpeed(0); sky.setTimeOfDay(h); } };
 step(0); render();
 requestAnimationFrame(loop);
