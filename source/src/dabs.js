@@ -59,7 +59,7 @@ export function makeDabMaterial(shared, { bones = false, variant = 0, reflect = 
       uniform mat4 uBones[8]; uniform vec3 uPal[18]; uniform vec3 uFog; uniform float uFogAmt, uSoftBoost, uPuff, uEye, uFlowers, uFlowerSize, uFringe, uBushes; uniform vec3 uShadowTint, uLightTint, uLightDir, uWaterDeep;
       uniform float uTime, uAspect, uScatter, uDropout, uJitter, uDabScale, uBoilFps, uVariant, uReflect, uRecv, uFade, uRotJit, uStretch, uLocalScale, uIsBank, uTones, uShadowAmt;
       uniform vec4 uSheep[${MAX_SHEEP}];
-      varying vec2 vUv; varying vec3 vCol; varying float vSeed; varying float vStep; varying float vRef; varying float vSoft;
+      varying vec2 vUv; varying vec3 vCol; varying float vSeed; varying float vStep; varying float vRef; varying float vSoft; varying float vDarkWool;
       int remap(int i){
         if (uVariant < 0.5) return i;
         if (i == 0) return 4; if (i == 1) return 5; if (i == 2) return 6; if (i == 7) return 3;
@@ -71,7 +71,7 @@ export function makeDabMaterial(shared, { bones = false, variant = 0, reflect = 
         float stT = uBoilFps > 0.0 ? stepN / uBoilFps : uTime;
         float seed = aInfo.z;
         vec3 h = hash31(seed * 13.17 + stepN * 7.31) - 0.5;
-        vec3 p = aPos + aStray.xyz * aStray.w * uScatter;
+        vec3 p = aPos + aStray.xyz * aStray.w * uScatter * ((uVariant > 0.5 && uIsBank < 0.5) ? 0.35 : 1.0);
         p += h * uJitter * aSize.y;
         // wind: dabs with sway lean along x, with stepped time so it shivers like redrawn frames
         p.x += aMisc.z * (sin(stT * 0.9 + aPos.x * 0.8 + aPos.z * 1.3) * 0.028 + sin(stT * 0.37 + aPos.z) * 0.012);
@@ -97,8 +97,19 @@ export function makeDabMaterial(shared, { bones = false, variant = 0, reflect = 
         float keep = bi == 7 ? step(aMisc.y, uFlowers) : step(uDropout, aMisc.y);
         if (uIsBank > 0.5 && (bi == 4 || bi == 5)) keep = step(aMisc.y, uBushes); // bushes and tufts come and go as whole clumps
         float stretch = (bi >= 2 && bi <= 5) ? min(uStretch, 1.15) : uStretch; // legs stay slim so you can see them walk
+        // the black sheep: its fleece is painted in short round curls, not long strokes, so it reads soft and woolly, not spiky
+        int pi0 = remap(int(aInfo.y + 0.5));
+        bool darkWool = uIsBank < 0.5 && (pi0 == 4 || pi0 == 5);
+        bool darkFace = uIsBank < 0.5 && uVariant > 0.5 && pi0 == 6;
+        bool darkEar = darkFace && abs(aPos.z) > 0.2;
+        if (darkWool) stretch = mix(1.0, uStretch, 0.32);
+        if (darkFace) stretch = darkEar ? 1.4 : 1.1;
+        bool darkCheek = uIsBank < 0.5 && uVariant > 0.5 && pi0 == 8;
+        if (darkCheek) stretch = 1.0; // a round blush, not a streak
         vec2 sz = aSize * vec2(1.0, stretch) * uDabScale * uLocalScale * keep * (1.0 + h.z * 0.25);
-        if (int(aInfo.y + 0.5) == 7) sz = aSize * uLocalScale * uDabScale * uEye; // eyes stay round
+        if (darkWool) sz *= bi == 1 ? 1.05 : 1.22; // rounder curls, a touch bigger to keep the coat full
+        if (darkFace && !darkEar) sz *= 1.6; // big overlapping marks paint the face as one soft oval
+        if (int(aInfo.y + 0.5) == 7) sz = aSize * uLocalScale * uDabScale * uEye * (uVariant > 0.5 && uIsBank < 0.5 ? 1.45 : 1.0); // eyes stay round (a little bigger on the black sheep's pale face)
         if (bi == 7) sz = aSize * uFlowerSize * keep * (1.0 + h.z * 0.3); // tiny round flowers, not stretched
         if (uIsBank > 0.5 && (bi == 4 || bi == 5)) sz = aSize * uDabScale * uLocalScale * keep * (1.0 + h.z * 0.2); // leaves and blades keep their painted size
         if (uIsBank > 0.5 && bi == 3) sz = aSize * vec2(1.0, uFringe) * (1.0 + h.z * 0.2); // the grass fringe in front of the sheep
@@ -109,7 +120,10 @@ export function makeDabMaterial(shared, { bones = false, variant = 0, reflect = 
         vUv = corner * 2.0; vSeed = seed; vStep = stepN;
         // colour: palette + painted light in three flat tones
         int pi = remap(int(aInfo.y + 0.5));
-        vec3 base = uPal[pi] * (1.0 + aMisc.x * 0.07);
+        vec3 base = uPal[pi] * (1.0 + aMisc.x * (darkWool ? 0.2 : 0.07)); // the dark coat gets more tone between curls
+        if (darkWool) base = mix(base, vec3(dot(base, vec3(0.333))), 0.4); // keep the coat a soft charcoal in every light, never brown
+        if (darkEar) base = mix(uPal[5], uPal[6], 0.38); // soft taupe ears frame the cream face
+        else if (darkFace) base *= vec3(0.97, 0.93, 0.88); // a warm oatmeal face, softer than stark white
         vec3 col = base;
         if (aInfo.w < 0.5) {
           float ndl = dot(n, uLightDir) + h.x * 0.25;
@@ -120,6 +134,15 @@ export function makeDabMaterial(shared, { bones = false, variant = 0, reflect = 
           vec3 stepped = ndl > 0.25 ? lit : (ndl > -0.2 ? mid : shade);
           vec3 smoothC = ndl > 0.0 ? mix(mid, lit, smoothstep(-0.1, 0.6, ndl)) : mix(shade, mid, smoothstep(-0.6, 0.1, ndl));
           col = mix(stepped, smoothC, uTones);
+          if (darkWool) {
+            // light catches the tops of the curls: a warm lift on the lit side, a cool soft sheen at the edges
+            vec3 dLit = mix(base, vec3(dot(base, vec3(0.333))), 0.3) * 1.38 + uLightTint * 0.05; // a little less saturated, so sunset light warms it without turning it brown
+            vec3 dMid = base * 1.02 + uLightTint * 0.01;
+            vec3 dShade = mix(base * 0.8, uShadowTint * 0.3, 0.3);
+            col = ndl > 0.3 ? dLit : (ndl > -0.15 ? dMid : dShade);
+            float rim = pow(1.0 - abs(n.z), 2.0);
+            col = mix(col, mix(uFog, uLightTint, 0.3) * 0.55, rim * 0.22);
+          }
         }
         // sheep shadows on the banks
         if (uRecv > 0.5) {
@@ -138,25 +161,25 @@ export function makeDabMaterial(shared, { bones = false, variant = 0, reflect = 
         // haze: everything below the hilltops sinks into soft fog, and so does the far distance
         float fogT = smoothstep(0.3, -6.5, wp.y) * uFogAmt + clamp((-vp.z - 26.0) / 30.0, 0.0, 1.0) * 0.6 * uFogAmt;
         col = mix(col, uFog, clamp(fogT, 0.0, 0.92));
-        vCol = col; vRef = uReflect; vSoft = uSoftBoost;
+        vCol = col; vRef = uReflect; vSoft = uSoftBoost; vDarkWool = darkWool ? 1.0 : ((darkFace || darkCheek || (uVariant > 0.5 && uIsBank < 0.5 && int(aInfo.y + 0.5) == 7)) ? 0.6 : 0.0); // round, clean marks for the face, blush and eyes
       }`,
     fragmentShader: /* glsl */ `
       ${NOISE}
       uniform float uRough, uDry, uSoft, uSquare, uEdgeDark, uTime;
-      varying vec2 vUv; varying vec3 vCol; varying float vSeed; varying float vStep; varying float vRef; varying float vSoft;
+      varying vec2 vUv; varying vec3 vCol; varying float vSeed; varying float vStep; varying float vRef; varying float vSoft; varying float vDarkWool;
       void main(){
         vec2 uv = vUv; // x runs along the stroke, y across it
         vec2 so = vec2(vSeed * 3.1 + vStep * 0.37, vSeed * 1.7);
-        float sd = mix(length(uv), max(abs(uv.x), abs(uv.y)), uSquare);
+        float sd = mix(length(uv), max(abs(uv.x), abs(uv.y)), uSquare * (1.0 - 0.8 * step(0.5, vDarkWool) - 0.6 * step(0.3, vDarkWool) * (1.0 - step(0.9, vDarkWool)))); // the black sheep's curls and face are round dabs
         float en = fbm(uv * 2.2 + so);
-        float cov = 1.0 - sd + (en - 0.5) * uRough;
+        float cov = 1.0 - sd + (en - 0.5) * uRough * (1.0 - 0.35 * vDarkWool); // dark curls keep softer, rounder edges
         float streak = fbm(vec2(uv.x * 0.9, uv.y * 6.5) + so * 1.3);
         float thr = mix(0.1, 0.02 + 0.5 * ign(gl_FragCoord.xy + vStep * 5.0), max(uSoft, vSoft));
         if (cov < thr) discard;
-        if (streak < uDry * (0.75 - cov * 0.55)) discard; // dry-brush skips
+        if (streak < uDry * (1.0 - 0.75 * step(0.3, vDarkWool) * (1.0 - step(0.9, vDarkWool))) * (0.75 - cov * 0.55)) discard; // dry-brush skips (fewer on the black sheep's face)
         if (vRef > 0.5 && ign(gl_FragCoord.xy * 1.7) > 0.45) discard; // broken reflection
         vec3 col = vCol * (0.93 + 0.14 * streak);
-        col *= 1.0 - uEdgeDark * 0.14 * smoothstep(0.35, 0.0, cov - thr);
+        col *= 1.0 - uEdgeDark * (0.14 - 0.1 * vDarkWool) * smoothstep(0.35, 0.0, cov - thr);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
