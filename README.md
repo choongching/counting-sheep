@@ -27,7 +27,23 @@ On a phone you'll feel it too: a soft tick for each white sheep you count, two t
 
 ## Day and night
 
-The game follows the sun where you are. Open it at lunch and it's a bright, breezy afternoon. Open it after dinner and you'll find the same hills under a deep blue sky, with stars coming out one by one, the moon in tonight's real phase and fireflies blinking over the grass. Keep it open through sunset and you can watch the sky drift from gold to rose to violet to night.
+The game follows the sun where you are. Open it at lunch and it's a bright, breezy afternoon. Open it after dinner and you'll find the same hills under a deep blue sky, with stars coming out one by one, the moon in tonight's real phase and fireflies blinking over the grass.
+
+<p align="center">
+  <img src="docs/day-loop.gif" width="300" alt="The same scene drifting from a bright afternoon through a pink sunset into a starry night, then a lilac dawn and back to day">
+  <br><sub>A whole day in the hills, sped up.</sub>
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/scene-dawn.jpg" width="180" alt="Lilac dawn with the last stars fading"><br><sub>Dawn</sub></td>
+    <td align="center"><img src="docs/scene-day.jpg" width="180" alt="Sunlit hills under a soft blue sky"><br><sub>Day</sub></td>
+    <td align="center"><img src="docs/scene-sunset.jpg" width="180" alt="Peach and rose sunset glowing behind the hills"><br><sub>Sunset</sub></td>
+    <td align="center"><img src="docs/scene-night.jpg" width="180" alt="Deep blue night with stars and a bright moon"><br><sub>Night</sub></td>
+  </tr>
+</table>
+
+The in-between is the best part. Keep the game open through sunset and the sky drifts from gold to rose to violet to night, with no sudden jumps. Mornings are a little cooler and mistier than evenings, the way real ones are.
 
 <p align="center">
   <img src="docs/day-and-night.jpg" width="760" alt="Two rows of small scenes: dusk going from golden light to pink, violet and a starry night, and dawn going from night through lilac and peach to morning">
